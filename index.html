@@ -4122,10 +4122,33 @@ function manejar(file){
         const fecha=fechaISO(f)||old.resumen.fecha; const periodo=periodoLabel(f)||'Nuevo';
         ({datos,semaforo,alertas,notas}=procesarReaudit(wb,slug,old,periodo,fecha));
         var data=armarJson(datos,slug,old);
+      } else if(tipo==='greystar'){
+        edificio=(ov.querySelector('#cg-nombre').value||'').trim();
+        if(!edificio){ err.textContent='Escribe el nombre del edificio Greystar.'; return; }
+        slug=slugify(edificio); portafolio='greystar';
+        // ¿Ese edificio Greystar YA existe? -> encadenar su histórico (no pisarlo).
+        // Si no existe, es la primera carga -> crearlo con histórico de 1 punto.
+        let gold=null, gname=null;
+        if(window.GREYSTAR && window.GREYSTAR.buildings){
+          for(const nm of Object.keys(window.GREYSTAR.buildings)){
+            if(slugify(nm)===slug){ gold=window.GREYSTAR.buildings[nm]; gname=nm; break; }
+          }
+        }
+        if(gold && gold.historico && gold.resumen){
+          old=gold;
+          const fecha=fechaISO(f)||gold.resumen.fecha; const periodo=periodoLabel(f)||'Nuevo';
+          ({datos,semaforo,alertas,notas}=procesarReaudit(wb,slug,gold,periodo,fecha));
+          var data=armarJson(datos,slug,gold);
+          edificio=gold.resumen.edificio||gname||edificio;
+        } else {
+          const fecha=fechaISO(f)||new Date().toISOString().slice(0,10); const periodo=periodoLabel(f)||'Nuevo';
+          ({datos,semaforo,alertas,notas}=procesarNuevo(wb,slug,edificio,periodo,fecha));
+          var data=armarJson(datos,slug,null);
+        }
       } else {
         edificio=(ov.querySelector('#cg-nombre').value||'').trim();
         if(!edificio){ err.textContent='Escribe el nombre del edificio nuevo.'; return; }
-        slug=slugify(edificio); portafolio = (tipo==='greystar')?'greystar':'lar';
+        slug=slugify(edificio); portafolio='lar';
         const fecha=fechaISO(f)||new Date().toISOString().slice(0,10); const periodo=periodoLabel(f)||'Nuevo';
         ({datos,semaforo,alertas,notas}=procesarNuevo(wb,slug,edificio,periodo,fecha));
         var data=armarJson(datos,slug,null);
