@@ -75,6 +75,11 @@ export async function onRequestGet({ request, env, ASSETS }) {
     const faltantes = (manifest.order || []).filter(n => !buildings[n]);
     if (faltantes.length) console.log("data: en order sin data -> " + faltantes.join(", "));
     recalcAvgOtros(buildings);
+    const nameToSlugL = {}; const slugToNameL = {};
+    for (const b of manifest.buildings) { const sg=b.slug||b.file.replace('.json',''); nameToSlugL[b.name]=sg; slugToNameL[sg]=b.name; }
+    const reincL = await loadReinc(KV, '');
+    aplicarReinc(buildings, nameToSlugL, reincL.ov, reincL.pend);
+    const aprobador = esAprobador(session);
 
     const resp = {
       ok: true,
@@ -84,6 +89,7 @@ export async function onRequestGet({ request, env, ASSETS }) {
       buildings,
       larLogo,
       puede_cargar: !!session.puede_cargar,
+      aprobador,
     };
 
     // ---- Portafolio Greystar: SOLO para usuarios con el flag greystar ----
@@ -101,6 +107,10 @@ export async function onRequestGet({ request, env, ASSETS }) {
         gsOrder = (gsManifest.order || gsManifest.buildings.map(b => b.name)).filter(n => gsBuildings[n]);
         for (const n of Object.keys(gsBuildings)) if (!gsOrder.includes(n)) gsOrder.push(n);
         recalcAvgOtros(gsBuildings);
+        const nameToSlugG={};
+        for(const b of gsManifest.buildings){ nameToSlugG[b.name]=b.slug||b.file.replace('.json',''); }
+        const reincG=await loadReinc(KV,'greystar/');
+        aplicarReinc(gsBuildings, nameToSlugG, reincG.ov, reincG.pend);
       }
 
       // Promedio LAR Group (referencia): se calcula con los 12 edificios LAR
@@ -132,6 +142,17 @@ export async function onRequestGet({ request, env, ASSETS }) {
       };
     }
 
+    if (aprobador) {
+      const pend = [];
+      (reincL.pend||[]).forEach(p=>pend.push(Object.assign({}, p, {portafolio:'lar', building:slugToNameL[p.slug]||p.slug})));
+      if (session.greystar) {
+        const g = await loadReinc(KV,'greystar/');
+        const gm = await readData("../data-greystar/manifest.json");
+        const s2n = {}; if(gm&&gm.buildings) gm.buildings.forEach(b=>{ s2n[b.slug||b.file.replace('.json','')]=b.name; });
+        (g.pend||[]).forEach(p=>pend.push(Object.assign({}, p, {portafolio:'greystar', building:s2n[p.slug]||p.slug})));
+      }
+      resp.pendientes = pend;
+    }
     return json(resp);
   }
 
@@ -159,6 +180,8 @@ export async function onRequestGet({ request, env, ASSETS }) {
   if (!data) {
     return json({ ok: true, scope: name, pending: true, buildingName: name, known, larLogo });
   }
+  { const nts={}; for(const b of manifest.buildings){ nts[b.name]=b.slug||b.file.replace('.json',''); }
+    const rc=await loadReinc(KV,''); aplicarReinc({[name]:data}, nts, rc.ov, rc.pend); }
 
   // Calcular el promedio del PORTAFOLIO COMPLETO (los mismos números que ve el
   // comité), en ambos modos. Cargamos todos los edificios SOLO en el servidor;
@@ -198,6 +221,26 @@ export async function onRequestGet({ request, env, ASSETS }) {
 // avg_otros = promedio de los OTROS edificios del mismo portafolio, por arista
 // y total. Se calcula al leer (antes se guardaba en cada JSON al publicar, y esa
 // reescritura de todos los edificios podía pisar una carga recién hecha).
+function esAprobador(se){ return !!(se && (se.aprobador===true || /emilio|emerino/i.test((se.user||'')))); }
+function _k2(s){ return (s||'').toString().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim(); }
+function _rkey(x){ return _k2(x.espacio)+'|'+_k2(x.hallazgo); }
+async function loadReinc(KV, pref){
+  const ov = KV ? ((await KV.get(pref+'reinc_overrides.json',{type:'json'}))||{}) : {};
+  const pend = KV ? ((await KV.get(pref+'reinc_pending.json',{type:'json'}))||[]) : [];
+  return { ov, pend };
+}
+function aplicarReinc(byName, nameToSlug, overrides, pending){
+  for(const nm of Object.keys(byName)){
+    const dd=byName[nm]; if(!dd||!Array.isArray(dd.reincidencias)) continue;
+    const slug=nameToSlug[nm]; const ov=(overrides&&overrides[slug])||{};
+    dd.reincidencias.forEach(x=>{
+      const k=_rkey(x);
+      if(ov[k]){ x.categoria=ov[k]; x.estado='aprobado'; }
+      const pd=(pending||[]).find(p=>p.slug===slug && p.key===k);
+      if(pd){ x.pendiente={to:pd.to, ts:pd.ts}; }
+    });
+  }
+}
 function recalcAvgOtros(byName) {
   const names = Object.keys(byName);
   const r4 = x => Math.round(x * 10000) / 10000;
