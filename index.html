@@ -2089,10 +2089,6 @@ body.single-building .view-tab[data-view="portafolio"]{display:none !important;}
       <div class="ptf-table-wrap">
         <table class="ptf-table" id="ptf-table"></table>
       </div>
-      <div class="nota">
-        <strong>Cómo leer esta tabla</strong>
-        Cada celda muestra el % de la dimensión en abril. El color sigue el sistema semafórico (≥95% turquesa, ≥90% verde, ≥85% amarillo, &lt;85% rojo). El delta vs anterior se calcula contra la auditoría inmediatamente previa de cada edificio. <em>Compliance no es comparable</em> porque es una dimensión nueva con ítems que no se medían antes; por la misma razón, el delta del Total general se calcula excluyendo Compliance.
-      </div>
     </section>
 
     <!-- Evolución histórica: small multiples por edificio -->
@@ -2104,10 +2100,6 @@ body.single-building .view-tab[data-view="portafolio"]{display:none !important;}
       </div>
       <hr class="section-rule">
       <div class="ptf-multiples" id="ptf-multiples"></div>
-      <div class="nota">
-        <strong>Lectura</strong>
-        Cada panel muestra la evolución del resultado general de un edificio en sus auditorías históricas. La línea punteada turquesa marca la meta del 90% y el punto destacado al final corresponde a abril 2026. Cada edificio tiene su propio calendario de auditorías. Para mantener la comparabilidad de la serie, los promedios históricos no incluyen la dimensión Compliance.
-      </div>
     </section>
 
   </div><!-- /vista-portafolio -->
@@ -2186,7 +2178,7 @@ function quartersMap(b){
     const tot=b.historico.total||[];
     b.historico.periods.forEach((pp,i)=>{ const m=String(pp).trim().match(/^([A-Za-z\u00c0-\u00ff]{3,})\.?\s+(\d{4})$/); if(m){ const mm=_mesNum(m[1]); if(mm) put(+m[2],mm,String(pp).trim(), tot[i]); } });
   }
-  const f=b&&b.resumen&&b.resumen.fecha; if(f){ const m=String(f).match(/^(\d{4})-(\d{2})/); if(m) put(+m[1],+m[2], _perFromISO(f), (b.resumen.total&&b.resumen.total.pct)); }
+  const f=b&&b.resumen&&b.resumen.fecha; if(f){ const m=String(f).match(/^(\d{4})-(\d{2})/); if(m){ const _ab=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']; put(+m[1],+m[2], _ab[(+m[2])-1]+' '+m[1], (b.resumen.total&&b.resumen.total.pct)); } }
   return map;
 }
 let SG_YEAR=2026;
@@ -3971,6 +3963,23 @@ async function bootstrap() {
     if (d.pending) { renderPending(d.buildingName); injectLogout(); return; }
     BUILDING_ORDER = d.order;
     ALL_BUILDINGS = d.buildings;
+    function _perKeyB3(lbl){ const m=String(lbl||'').trim().match(/^([A-Za-z\u00c0-\u00ff]{3,})\.?\s+(\d{4})$/); if(!m) return 0; const M={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,oct:10,nov:11,dic:12}; const mm=M[m[1].slice(0,3).toLowerCase()]||0; return (+m[2])*12+mm; }
+    function normalizarHistorico(h){
+      if(!h||!Array.isArray(h.periods)||!h.periods.length) return h;
+      const dimOrder=h.dim_order||Object.keys(h.dims||{});
+      const tot=Array.isArray(h.total)?h.total:[];
+      const lastIdx={}; h.periods.forEach((pp,i)=>{ lastIdx[pp]=i; });
+      let idxs=Object.keys(lastIdx).map(k=>lastIdx[k]);
+      idxs.sort((a,b)=>_perKeyB3(h.periods[a])-_perKeyB3(h.periods[b]));
+      const periods=idxs.map(i=>h.periods[i]);
+      const total=idxs.map(i=>tot[i]);
+      const dims={}; dimOrder.forEach(dm=>{ const arr=(h.dims&&h.dims[dm])||[]; dims[dm]=idxs.map(i=>arr[i]); });
+      return {periods, dims, dim_order:dimOrder, total};
+    }
+    try {
+      Object.values(ALL_BUILDINGS||{}).forEach(b=>{ if(b&&b.historico) b.historico=normalizarHistorico(b.historico); });
+      if(GREYSTAR&&GREYSTAR.buildings) Object.values(GREYSTAR.buildings).forEach(b=>{ if(b&&b.historico) b.historico=normalizarHistorico(b.historico); });
+    } catch(e){}
     CURRENT_BUILDING = BUILDING_ORDER[0];
     DATA = ALL_BUILDINGS[CURRENT_BUILDING];
     if (BUILDING_ORDER.length === 1) document.body.classList.add('single-building');
@@ -4143,6 +4152,19 @@ const _MESK={ENE:1,FEB:2,MAR:3,ABR:4,MAY:5,JUN:6,JUL:7,AGO:8,SEP:9,OCT:10,NOV:11
 function _perKey(l){ const p=String(l||'').trim().split(/\s+/); const mes=_MESK[(p[0]||'').slice(0,3).toUpperCase()]||0; const anio=parseInt(p[1],10)||0; return anio*12+mes; }
 const _MABR=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 function _perFromISO(f){ const m=String(f||'').match(/^(\d{4})-(\d{2})/); return m? (_MABR[(+m[2])-1]+' '+m[1]) : (f||''); }
+function normalizarHistorico(h){
+  if(!h||!Array.isArray(h.periods)||!h.periods.length) return h;
+  const dimOrder=h.dim_order||Object.keys(h.dims||{});
+  const tot=Array.isArray(h.total)?h.total:[];
+  // de-dup por etiqueta de período: conservar la ÚLTIMA ocurrencia (dato más fresco)
+  const lastIdx={}; h.periods.forEach((pp,i)=>{ lastIdx[pp]=i; });
+  let idxs=Object.keys(lastIdx).map(k=>lastIdx[k]);
+  idxs.sort((a,b)=>_perKey(h.periods[a])-_perKey(h.periods[b]));
+  const periods=idxs.map(i=>h.periods[i]);
+  const total=idxs.map(i=>tot[i]);
+  const dims={}; dimOrder.forEach(dm=>{ const arr=(h.dims&&h.dims[dm])||[]; dims[dm]=idxs.map(i=>arr[i]); });
+  return {periods, dims, dim_order:dimOrder, total};
+}
 
 function detectarFecha(wb){
   for(const sn of ['Personal','Compliance','Areas de Servicio','Departamentos']){
