@@ -2066,6 +2066,17 @@ body.single-building .view-tab[data-view="portafolio"]{display:none !important;}
       <div style="overflow-x:auto"><table class="ptf-table" id="rk-table" style="width:100%"></table></div>
     </section>
 
+    <!-- ============ SEGUIMIENTO POR TRIMESTRE ============ -->
+    <section class="section" id="sec-seguimiento">
+      <div class="section-header">
+        <span class="section-num">SEGUIMIENTO</span>
+        <h2 class="section-title">Auditorías por <em>trimestre</em></h2>
+        <span class="section-aside">2026 – 2027</span>
+      </div>
+      <hr class="section-rule">
+      <div id="sg-body"></div>
+    </section>
+
     <!-- Tabla comparativa por arista -->
     <section class="section">
       <div class="section-header">
@@ -2165,6 +2176,41 @@ function rkFecha(s){ if(!s) return '\u2014'; const m=String(s).match(/^(\d{4})-(
 let RK_EMPRESA='Todas';
 let RK_SORT={col:'nota',dir:-1};
 function rkSort(col){ if(RK_SORT.col===col){ RK_SORT.dir*=-1; } else { RK_SORT.col=col; RK_SORT.dir=(col==='nota')?-1:1; } renderRanking(); }
+const _MES={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,oct:10,nov:11,dic:12};
+function _mesNum(s){ const k=String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').slice(0,3); return _MES[k]||0; }
+function quartersDe(b){
+  const set=new Set();
+  const add=(anio,mes)=>{ if((anio===2026||anio===2027)&&mes>=1&&mes<=12) set.add(anio+'-Q'+Math.ceil(mes/3)); };
+  if(b&&b.historico&&Array.isArray(b.historico.periods)){
+    b.historico.periods.forEach(p=>{ const m=String(p).trim().match(/^([A-Za-z\u00c0-\u00ff]{3,})\.?\s+(\d{4})$/); if(m){ const mm=_mesNum(m[1]); if(mm) add(+m[2],mm); } });
+  }
+  const f=b&&b.resumen&&b.resumen.fecha; if(f){ const m=String(f).match(/^(\d{4})-(\d{2})/); if(m) add(+m[1],+m[2]); }
+  return set;
+}
+function renderSeguimiento(){
+  const sec=document.getElementById('sec-seguimiento'); if(!sec) return;
+  const order=portOrder(), B=portBuildings();
+  if(!order.length){ sec.style.display='none'; return; }
+  sec.style.display='';
+  const anios=[2026,2027], qs=[1,2,3,4];
+  let h='<div style="overflow-x:auto"><table class="ptf-table" style="width:100%;border-collapse:collapse">';
+  h+='<thead><tr><th rowspan="2" style="text-align:left">Edificio</th>';
+  anios.forEach(a=>{ h+='<th colspan="4" style="text-align:center;border-left:2px solid #e3eced">'+a+'</th>'; });
+  h+='</tr><tr>';
+  anios.forEach(a=>{ qs.forEach(q=>{ h+='<th style="text-align:center;font-weight:500;color:#6b7d7f'+(q===1?';border-left:2px solid #e3eced':'')+'">Q'+q+'</th>'; }); });
+  h+='</tr></thead><tbody>';
+  order.forEach(n=>{
+    const set=quartersDe(B[n]);
+    h+='<tr><td style="font-weight:600;white-space:nowrap">'+n+'</td>';
+    anios.forEach(a=>{ qs.forEach(q=>{
+      const ok=set.has(a+'-Q'+q);
+      h+='<td style="text-align:center'+(q===1?';border-left:2px solid #e3eced':'')+'">'+(ok?'<span style="color:#1D9E75;font-weight:700;font-size:15px">\u2713</span>':'<span style="color:#cdd6d7">\u00b7</span>')+'</td>';
+    }); });
+    h+='</tr>';
+  });
+  h+='</tbody></table></div>';
+  document.getElementById('sg-body').innerHTML=h;
+}
 function renderRanking(){
   const order=portOrder(), B=portBuildings();
   const avg=(arr)=>{ const v=arr.filter(x=>x!=null); return v.length? v.reduce((a,b)=>a+b,0)/v.length : null; };
@@ -2780,6 +2826,7 @@ function renderPortafolio() {
   renderPtfSummary();
   renderPtfCards();
   renderRanking();
+  renderSeguimiento();
   renderPtfTable();
   renderPtfMultiples();
   try { const a=document.querySelector('#vista-portafolio .section-aside'); if(a) a.textContent = portOrder().length + ' edificios'; } catch(e){}
