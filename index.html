@@ -2163,6 +2163,8 @@ function portBuildings(){ return Object.assign({}, ALL_BUILDINGS, (GREYSTAR&&GRE
 function rkPct(x){ return (x==null)?'\u2014':(x*100).toFixed(1)+'%'; }
 function rkFecha(s){ if(!s) return '\u2014'; const m=String(s).match(/^(\d{4})-(\d{2})-(\d{2})/); return m? (m[3]+'-'+m[2]+'-'+m[1]) : String(s); }
 let RK_EMPRESA='Todas';
+let RK_SORT={col:'nota',dir:-1};
+function rkSort(col){ if(RK_SORT.col===col){ RK_SORT.dir*=-1; } else { RK_SORT.col=col; RK_SORT.dir=(col==='nota')?-1:1; } renderRanking(); }
 function renderRanking(){
   const order=portOrder(), B=portBuildings();
   const avg=(arr)=>{ const v=arr.filter(x=>x!=null); return v.length? v.reduce((a,b)=>a+b,0)/v.length : null; };
@@ -2174,8 +2176,20 @@ function renderRanking(){
   fb.innerHTML=['Todas','LAR','Greystar'].map(e=>'<button onclick="RK_EMPRESA=\''+e+'\';renderRanking()" style="'+bstyle(e===RK_EMPRESA)+'">'+e+'</button>').join('');
   const chip=(lbl,val,acc)=>'<div style="min-width:180px;padding:12px 16px;border:1px solid #e3eced;border-radius:12px;background:#fff"><div style="font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#6b7d7f">'+lbl+'</div><div style="font-size:24px;font-weight:700;color:'+(acc||'#0A2245')+'">'+rkPct(val)+'</div></div>';
   document.getElementById('rk-averages').innerHTML=chip('Portafolio completo',avgFull)+(RK_EMPRESA!=='Todas'?chip('Selecci\u00f3n \u00b7 '+RK_EMPRESA,avgSel,'#0077D4'):'');
-  const rows=sel.map(n=>({n,pct:effectiveTotal(B[n]),emp:empresaDe(n),fecha:(B[n]&&B[n].resumen&&B[n].resumen.fecha)||''})).sort((a,b)=>(b.pct==null?-1:b.pct)-(a.pct==null?-1:a.pct));
-  let h='<thead><tr><th style="width:38px">#</th><th>Edificio</th><th>Empresa</th><th>\u00daltima auditor\u00eda</th><th style="text-align:right">Nota</th></tr></thead><tbody>';
+  const rows=sel.map(n=>({n,pct:effectiveTotal(B[n]),emp:empresaDe(n),fecha:(B[n]&&B[n].resumen&&B[n].resumen.fecha)||''}));
+  const dir=RK_SORT.dir;
+  rows.sort((a,b)=>{
+    if(RK_SORT.col==='nombre') return dir*a.n.localeCompare(b.n,'es');
+    if(RK_SORT.col==='empresa'){ const c=(a.emp||'').localeCompare(b.emp||'','es'); return dir*(c!==0?c:a.n.localeCompare(b.n,'es')); }
+    if(RK_SORT.col==='fecha'){ const va=a.fecha||'', vb=b.fecha||''; return dir*(va<vb?-1:(va>vb?1:0)); }
+    const va=(a.pct==null?-1:a.pct), vb=(b.pct==null?-1:b.pct); return dir*(va-vb);
+  });
+  const ar=(c)=> RK_SORT.col===c ? (RK_SORT.dir<0?' \u2193':' \u2191') : '';
+  let h='<thead><tr><th style="width:38px">#</th>'
+   +'<th style="cursor:pointer" onclick="rkSort(\'nombre\')">Edificio'+ar('nombre')+'</th>'
+   +'<th style="cursor:pointer" onclick="rkSort(\'empresa\')">Empresa'+ar('empresa')+'</th>'
+   +'<th style="cursor:pointer" onclick="rkSort(\'fecha\')">\u00daltima auditor\u00eda'+ar('fecha')+'</th>'
+   +'<th style="cursor:pointer;text-align:right" onclick="rkSort(\'nota\')">Nota'+ar('nota')+'</th></tr></thead><tbody>';
   rows.forEach((r,i)=>{ const eb=r.emp==='Greystar'?'#0A2245':'#0077D4'; h+='<tr><td>'+(i+1)+'</td><td style="font-weight:600">'+r.n+'</td><td><span style="font-size:11px;font-weight:600;padding:2px 9px;border-radius:999px;color:#fff;background:'+eb+'">'+(r.emp||'\u2014')+'</span></td><td>'+rkFecha(r.fecha)+'</td><td style="text-align:right;font-weight:700">'+rkPct(r.pct)+'</td></tr>'; });
   h+='</tbody>';
   document.getElementById('rk-table').innerHTML=h;
@@ -2220,7 +2234,7 @@ function renderHeader() {
   document.getElementById('footer-left').textContent = 'Multifamily ' + r.edificio + ' · Auditoría ' + fmtFecha(r.fecha);
   document.getElementById('footer-logo-img').src = LAR_LOGO;
 
-  // En vista portafolio mantener "Resumen Comité" + logo LAR; sólo actualizar en vista edificio.
+  // En vista portafolio mantener "Resumen Gerencia Operaciones" + logo LAR; sólo actualizar en vista edificio.
   if (typeof CURRENT_VIEW !== 'undefined' && CURRENT_VIEW === 'portafolio') {
     const logoImg = document.getElementById('building-logo');
     logoImg.src = LAR_LOGO;
@@ -2359,7 +2373,7 @@ function renderHero(){
         <div class="hero-score ${cls}">${(pct*100).toFixed(1)}<span class="pct">%</span></div>
         <span class="cat-label ${cls}">${cat}</span>
       </div>
-      <div class="hero-label">Nota promedio ${fmtNum(nota)} / 5 · ${items_eval} ítems evaluados</div>
+      <div class="hero-label">Auditoría del ${fmtFecha(DATA.resumen.fecha)} · Nota promedio ${fmtNum(nota)} / 5 · ${items_eval} ítems evaluados</div>
     </div>
     <div class="hero-stat">
       <div class="hero-stat-label">Vs. auditoría anterior</div>${prevHTML}
@@ -2725,11 +2739,11 @@ function switchView(view) {
   const _gv = document.getElementById('vista-greystar'); if (_gv) _gv.style.display = view === 'greystar' ? '' : 'none';
   document.getElementById('building-selector').style.display = detailVisible ? '' : 'none';
 
-  // Header dinámico según la vista: en portafolio mostramos "Resumen Comité" + logo LAR
+  // Header dinámico según la vista: en portafolio mostramos "Resumen Gerencia Operaciones" + logo LAR
   const h1 = document.getElementById('header-h1');
   const logoImg = document.getElementById('building-logo');
   if (view === 'portafolio') {
-    h1.innerHTML = '<em id="header-edificio">Resumen Comité</em>';
+    h1.innerHTML = '<em id="header-edificio">Resumen Gerencia Operaciones</em>';
     logoImg.src = LAR_LOGO;
     logoImg.alt = 'LAR Group';
     logoImg.style.display = '';
@@ -2790,7 +2804,7 @@ function renderPtfCards() {
     const cat = categoryLabel(d.pct);
     const rank = ranks[d.name];
     const rankCls = rank === 1 ? 'first' : '';
-    const rankLabel = rank === 1 ? '1.º LUGAR' : rank === 2 ? '2.º LUGAR' : '3.º LUGAR';
+    const rankLabel = rank + '.º LUGAR';
 
     // Puntos y nota efectivos según modo
     let effPobt, effPmax, effNota;
@@ -2828,7 +2842,7 @@ function renderPtfCards() {
       const pts = serie.map((v, i) => v != null ? {x: p.l + i*xs, y: ys(v), v} : null).filter(x => x);
       if (pts.length > 1) {
         const path = pts.map((pp,i) => (i===0?'M':'L') + pp.x + ',' + pp.y).join(' ');
-        const col = PTF_COLORS[d.name];
+        const col = PTF_COLORS[d.name] || '#0A2245';
         mini += `<path d="${path}" fill="none" stroke="${col}" stroke-width="2"/>`;
         pts.forEach((pp, i) => {
           const isLast = i === pts.length - 1;
@@ -2841,7 +2855,7 @@ function renderPtfCards() {
       <div class="ptf-card" onclick="goToBuilding('${d.name}')">
         <div class="ptf-card-rank ${rankCls}">${rankLabel}</div>
         <div class="ptf-card-head">
-          <img class="ptf-card-logo" src="${d.b.logo || ''}" alt="${d.name}">
+          <img class="ptf-card-logo" src="${d.b.logo || ''}" alt="${d.name}" onerror="this.style.visibility='hidden'"${d.b.logo?'':' style=&quot;visibility:hidden&quot;'}>
           <div>
             <div class="ptf-card-name">${d.name}</div>
             <div class="ptf-card-meta">${fmtFecha(d.b.resumen.fecha)}</div>
