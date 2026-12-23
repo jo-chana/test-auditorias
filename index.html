@@ -2019,6 +2019,19 @@ body.single-building .view-tab[data-view="portafolio"]{display:none !important;}
       <div class="ptf-cards" id="ptf-cards"></div>
     </section>
 
+    <!-- ============ RANKING DE EDIFICIOS (vista unificada) ============ -->
+    <section class="section" id="sec-ranking">
+      <div class="section-header">
+        <span class="section-num">RANKING</span>
+        <h2 class="section-title">Ranking de <em>edificios</em></h2>
+        <span class="section-aside" id="rk-aside"></span>
+      </div>
+      <hr class="section-rule">
+      <div id="rk-filters" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px"></div>
+      <div id="rk-averages" style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:18px"></div>
+      <div style="overflow-x:auto"><table class="ptf-table" id="rk-table" style="width:100%"></table></div>
+    </section>
+
     <!-- Tabla comparativa por arista -->
     <section class="section">
       <div class="section-header">
@@ -2077,6 +2090,62 @@ let GREYSTAR = null;
 let MODE = 'lar';                 // 'lar' | 'greystar' — define el set de edificios activo
 function activeBuildings(){ return (MODE === 'greystar' && GREYSTAR) ? GREYSTAR.buildings : ALL_BUILDINGS; }
 function activeOrder(){ return (MODE === 'greystar' && GREYSTAR) ? (GREYSTAR.order || []) : BUILDING_ORDER; }
+
+// ===== Metadata de edificios (empresa / mandante / RPM) para vista unificada y ranking =====
+const BUILDINGS_META_RAW = [
+  {n:"SPOT Nueva Kennedy", empresa:"LAR", mandante:null, rpm:null, bm:"Melissa Salazar", bma:"Migdalys Vega"},
+  {n:"SPOT Residence", empresa:"LAR", mandante:null, rpm:null, bm:"Diego Leiva", bma:"Bárbara Madariaga"},
+  {n:"Nativo", empresa:"LAR", mandante:null, rpm:null, bm:"María José Castillo", bma:"Javiera Rodríguez"},
+  {n:"BOLDO", empresa:"LAR", mandante:null, rpm:null, bm:"Sergio Castillo", bma:null},
+  {n:"BLEND", empresa:"LAR", mandante:null, rpm:null, bm:"Guillermo Silva", bma:null},
+  {n:"IMU", empresa:"LAR", mandante:null, rpm:null, bm:"Roxana Watson", bma:"Jesús Moncada"},
+  {n:"SOHO", empresa:"LAR", mandante:null, rpm:null, bm:"Jhoselin Martínez", bma:null},
+  {n:"Bellet", empresa:"LAR", mandante:null, rpm:null, bm:"Gabriel Campos", bma:null},
+  {n:"Holley", empresa:"LAR", mandante:null, rpm:null, bm:"Santiago Barrios", bma:null},
+  {n:"Brooklyn", empresa:"LAR", mandante:null, rpm:null, bm:"María Theresa Matheus", bma:"January Rangel"},
+  {n:"Central", empresa:"LAR", mandante:null, rpm:null, bm:"Javier Rodríguez", bma:"Geraldin Falcon"},
+  {n:"Park", empresa:"LAR", mandante:null, rpm:null, bm:"Conzuelo Valdés", bma:"Tiffany Sucre"},
+  {n:"Somma Inés de Suárez", empresa:"Greystar", mandante:null, rpm:null, bm:"Ana López", bma:"Franco Arata"},
+  {n:"Ronda Lo Ovalle", empresa:"Greystar", mandante:null, rpm:null, bm:"Gabriel Valenzuela", bma:"Antonio Marsol"},
+  {n:"Somma Plaza Ñuñoa", empresa:"Greystar", mandante:null, rpm:null, bm:"Daniela Buttler", bma:"Keila Briceño"},
+  {n:"Somma Asturias", empresa:"Greystar", mandante:null, rpm:null, bm:null, bma:"Aryeli Artigas"},
+  {n:"Somma Parque Bustamante", empresa:"Greystar", mandante:null, rpm:null, bm:"Javiera Cavalliari", bma:"Bárbara Puentes"},
+  {n:"Ronda Santo Domingo", empresa:"Greystar", mandante:null, rpm:null, bm:"Elizabeth Albornoz", bma:"Juan Gómez"},
+  {n:"Ronda Terravista", empresa:"Greystar", mandante:null, rpm:null, bm:"Gabriel Valenzuela", bma:"Javiera Pereira"},
+  {n:"Somma Vista Calán", empresa:"Greystar", mandante:null, rpm:null, bm:null, bma:"Sarkis Naum"},
+  {n:"Somma Las Clarisas", empresa:"Greystar", mandante:null, rpm:null, bm:"Eduardo Zambrano", bma:"Johanne Figueroa"},
+  {n:"Campus San Joaquín", empresa:"Greystar", mandante:null, rpm:null, bm:"Solmary Sarmiento", bma:null},
+  {n:"Somma Valle La Pirámide", empresa:"Greystar", mandante:null, rpm:null, bm:"Gabriel Valenzuela", bma:"Scott Beller"},
+  {n:"AMANI", empresa:"Greystar", mandante:null, rpm:null, bm:"Carlos González", bma:null}
+];
+function _normNom(s){ return (s||'').toString().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(); }
+const BUILDINGS_META = {};
+BUILDINGS_META_RAW.forEach(o=>{ BUILDINGS_META[_normNom(o.n)] = o; });
+function metaFor(name){ return BUILDINGS_META[_normNom(name)] || {empresa:null, mandante:null, rpm:null}; }
+function isGreystar(n){ return !!(GREYSTAR && GREYSTAR.buildings && GREYSTAR.buildings[n]); }
+function empresaDe(n){ const m=metaFor(n); return m.empresa || (isGreystar(n)?'Greystar':'LAR'); }
+function portOrder(){ const g=(GREYSTAR&&GREYSTAR.order)?GREYSTAR.order:[]; return BUILDING_ORDER.concat(g.filter(n=>!BUILDING_ORDER.includes(n))); }
+function portBuildings(){ return Object.assign({}, ALL_BUILDINGS, (GREYSTAR&&GREYSTAR.buildings)?GREYSTAR.buildings:{}); }
+function rkPct(x){ return (x==null)?'\u2014':(x*100).toFixed(1)+'%'; }
+let RK_EMPRESA='Todas';
+function renderRanking(){
+  const order=portOrder(), B=portBuildings();
+  const avg=(arr)=>{ const v=arr.filter(x=>x!=null); return v.length? v.reduce((a,b)=>a+b,0)/v.length : null; };
+  const sel=order.filter(n=> RK_EMPRESA==='Todas' || empresaDe(n)===RK_EMPRESA);
+  const avgFull=avg(order.map(n=>effectiveTotal(B[n])));
+  const avgSel =avg(sel.map(n=>effectiveTotal(B[n])));
+  const fb=document.getElementById('rk-filters'); if(!fb) return;
+  const bstyle=(on)=>'padding:7px 15px;font-size:13px;border-radius:999px;cursor:pointer;border:1px solid #0A2245;'+(on?'background:#0A2245;color:#fff':'background:#fff;color:#0A2245');
+  fb.innerHTML=['Todas','LAR','Greystar'].map(e=>'<button onclick="RK_EMPRESA=\''+e+'\';renderRanking()" style="'+bstyle(e===RK_EMPRESA)+'">'+e+'</button>').join('');
+  const chip=(lbl,val,acc)=>'<div style="min-width:180px;padding:12px 16px;border:1px solid #e3eced;border-radius:12px;background:#fff"><div style="font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#6b7d7f">'+lbl+'</div><div style="font-size:24px;font-weight:700;color:'+(acc||'#0A2245')+'">'+rkPct(val)+'</div></div>';
+  document.getElementById('rk-averages').innerHTML=chip('Portafolio completo',avgFull)+(RK_EMPRESA!=='Todas'?chip('Selecci\u00f3n \u00b7 '+RK_EMPRESA,avgSel,'#0077D4'):'');
+  const rows=sel.map(n=>({n,pct:effectiveTotal(B[n]),m:metaFor(n),emp:empresaDe(n)})).sort((a,b)=>(b.pct==null?-1:b.pct)-(a.pct==null?-1:a.pct));
+  let h='<thead><tr><th style="width:38px">#</th><th>Edificio</th><th>Empresa</th><th>Mandante</th><th>RPM</th><th style="text-align:right">Nota</th></tr></thead><tbody>';
+  rows.forEach((r,i)=>{ const eb=r.emp==='Greystar'?'#0A2245':'#0077D4'; h+='<tr><td>'+(i+1)+'</td><td style="font-weight:600">'+r.n+'</td><td><span style="font-size:11px;font-weight:600;padding:2px 9px;border-radius:999px;color:#fff;background:'+eb+'">'+(r.emp||'\u2014')+'</span></td><td>'+(r.m.mandante||'\u2014')+'</td><td>'+(r.m.rpm||'\u2014')+'</td><td style="text-align:right;font-weight:700">'+rkPct(r.pct)+'</td></tr>'; });
+  h+='</tbody>';
+  document.getElementById('rk-table').innerHTML=h;
+  const asd=document.getElementById('rk-aside'); if(asd) asd.textContent=sel.length+' de '+order.length+' edificios';
+}
 
 function colorClass(pct) {
   if (pct >= 0.95) return 'excellent';
@@ -2660,11 +2729,14 @@ const PTF_COLORS = { Brooklyn: '#0A2245', IMU: '#E0772C', Holley: '#7B5BA6' };
 function renderPortafolio() {
   renderPtfSummary();
   renderPtfCards();
+  renderRanking();
   renderPtfTable();
   renderPtfMultiples();
+  try { const a=document.querySelector('#vista-portafolio .section-aside'); if(a) a.textContent = portOrder().length + ' edificios'; } catch(e){}
 }
 
 function renderPtfCards() {
+  const BUILDING_ORDER = portOrder(), ALL_BUILDINGS = portBuildings();
   const wrap = document.getElementById('ptf-cards');
   const data = BUILDING_ORDER.map(name => ({
     name,
@@ -2761,6 +2833,7 @@ function goToBuilding(name) {
 }
 
 function renderPtfTable() {
+  const BUILDING_ORDER = portOrder(), ALL_BUILDINGS = portBuildings();
   const table = document.getElementById('ptf-table');
   const dimOrder = activeDims();
 
@@ -2927,6 +3000,7 @@ function prevComparison(b, include) {
 }
 
 function renderPtfSummary() {
+  const BUILDING_ORDER = portOrder(), ALL_BUILDINGS = portBuildings();
   const wrap = document.getElementById('ptf-summary');
 
   // Promedio actual del portafolio: respeta el toggle (con/sin Compliance)
@@ -2997,6 +3071,7 @@ function renderPtfSummary() {
 }
 
 function renderPtfMultiples() {
+  const BUILDING_ORDER = portOrder(), ALL_BUILDINGS = portBuildings();
   const wrap = document.getElementById('ptf-multiples');
 
   let html = '';
