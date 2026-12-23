@@ -2186,7 +2186,7 @@ function quartersMap(b){
     const tot=b.historico.total||[];
     b.historico.periods.forEach((pp,i)=>{ const m=String(pp).trim().match(/^([A-Za-z\u00c0-\u00ff]{3,})\.?\s+(\d{4})$/); if(m){ const mm=_mesNum(m[1]); if(mm) put(+m[2],mm,String(pp).trim(), tot[i]); } });
   }
-  const f=b&&b.resumen&&b.resumen.fecha; if(f){ const m=String(f).match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) put(+m[1],+m[2], m[3]+'/'+m[2]+'/'+m[1], (b.resumen.total&&b.resumen.total.pct)); }
+  const f=b&&b.resumen&&b.resumen.fecha; if(f){ const m=String(f).match(/^(\d{4})-(\d{2})/); if(m) put(+m[1],+m[2], _perFromISO(f), (b.resumen.total&&b.resumen.total.pct)); }
   return map;
 }
 let SG_YEAR=2026;
