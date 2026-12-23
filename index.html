@@ -2074,6 +2074,7 @@ body.single-building .view-tab[data-view="portafolio"]{display:none !important;}
         <span class="section-aside">2026 – 2027</span>
       </div>
       <hr class="section-rule">
+      <div id="sg-years" style="display:flex;gap:8px;margin-bottom:16px"></div>
       <div id="sg-body"></div>
     </section>
 
@@ -2178,34 +2179,42 @@ let RK_SORT={col:'nota',dir:-1};
 function rkSort(col){ if(RK_SORT.col===col){ RK_SORT.dir*=-1; } else { RK_SORT.col=col; RK_SORT.dir=(col==='nota')?-1:1; } renderRanking(); }
 const _MES={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,oct:10,nov:11,dic:12};
 function _mesNum(s){ const k=String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').slice(0,3); return _MES[k]||0; }
-function quartersDe(b){
-  const set=new Set();
-  const add=(anio,mes)=>{ if((anio===2026||anio===2027)&&mes>=1&&mes<=12) set.add(anio+'-Q'+Math.ceil(mes/3)); };
+function quartersMap(b){
+  const map={};
+  const put=(anio,mes,label,pct)=>{ if(anio===2026||anio===2027){ map[anio+'-Q'+Math.ceil(mes/3)]={fecha:label,pct:(pct==null?null:pct)}; } };
   if(b&&b.historico&&Array.isArray(b.historico.periods)){
-    b.historico.periods.forEach(p=>{ const m=String(p).trim().match(/^([A-Za-z\u00c0-\u00ff]{3,})\.?\s+(\d{4})$/); if(m){ const mm=_mesNum(m[1]); if(mm) add(+m[2],mm); } });
+    const tot=b.historico.total||[];
+    b.historico.periods.forEach((pp,i)=>{ const m=String(pp).trim().match(/^([A-Za-z\u00c0-\u00ff]{3,})\.?\s+(\d{4})$/); if(m){ const mm=_mesNum(m[1]); if(mm) put(+m[2],mm,String(pp).trim(), tot[i]); } });
   }
-  const f=b&&b.resumen&&b.resumen.fecha; if(f){ const m=String(f).match(/^(\d{4})-(\d{2})/); if(m) add(+m[1],+m[2]); }
-  return set;
+  const f=b&&b.resumen&&b.resumen.fecha; if(f){ const m=String(f).match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) put(+m[1],+m[2], m[3]+'/'+m[2]+'/'+m[1], (b.resumen.total&&b.resumen.total.pct)); }
+  return map;
 }
+let SG_YEAR=2026;
+function sgYear(a){ SG_YEAR=a; renderSeguimiento(); }
+function _sgCol(x){ return x>=0.95?'#1D9E75':(x>=0.90?'#0A2245':(x>=0.85?'#BA7517':'#C0392B')); }
 function renderSeguimiento(){
   const sec=document.getElementById('sec-seguimiento'); if(!sec) return;
   const order=portOrder(), B=portBuildings();
   if(!order.length){ sec.style.display='none'; return; }
   sec.style.display='';
-  const anios=[2026,2027], qs=[1,2,3,4];
-  let h='<div style="overflow-x:auto"><table class="ptf-table" style="width:100%;border-collapse:collapse">';
-  h+='<thead><tr><th rowspan="2" style="text-align:left">Edificio</th>';
-  anios.forEach(a=>{ h+='<th colspan="4" style="text-align:center;border-left:2px solid #e3eced">'+a+'</th>'; });
-  h+='</tr><tr>';
-  anios.forEach(a=>{ qs.forEach(q=>{ h+='<th style="text-align:center;font-weight:500;color:#6b7d7f'+(q===1?';border-left:2px solid #e3eced':'')+'">Q'+q+'</th>'; }); });
+  const yb=document.getElementById('sg-years');
+  if(yb){ const bstyle=(on)=>'padding:7px 20px;font-size:14px;font-weight:600;border-radius:999px;cursor:pointer;border:1px solid #0A2245;'+(on?'background:#0A2245;color:#fff':'background:#fff;color:#0A2245');
+    yb.innerHTML=[2026,2027].map(a=>'<button onclick="sgYear('+a+')" style="'+bstyle(a===SG_YEAR)+'">'+a+'</button>').join(''); }
+  const qs=[1,2,3,4];
+  let h='<div style="overflow-x:auto"><table class="ptf-table" style="width:100%"><thead><tr><th style="text-align:left">Edificio</th>';
+  qs.forEach(q=>{ h+='<th style="text-align:center">Q'+q+'</th>'; });
   h+='</tr></thead><tbody>';
   order.forEach(n=>{
-    const set=quartersDe(B[n]);
+    const map=quartersMap(B[n]);
     h+='<tr><td style="font-weight:600;white-space:nowrap">'+n+'</td>';
-    anios.forEach(a=>{ qs.forEach(q=>{
-      const ok=set.has(a+'-Q'+q);
-      h+='<td style="text-align:center'+(q===1?';border-left:2px solid #e3eced':'')+'">'+(ok?'<span style="color:#1D9E75;font-weight:700;font-size:15px">\u2713</span>':'<span style="color:#cdd6d7">\u00b7</span>')+'</td>';
-    }); });
+    qs.forEach(q=>{ const v=map[SG_YEAR+'-Q'+q];
+      if(v){
+        const pct=(v.pct==null)?'':'<div style="font-weight:700;font-size:13px;color:'+_sgCol(v.pct)+'">'+(v.pct*100).toFixed(1)+'%</div>';
+        h+='<td style="text-align:center;white-space:nowrap"><div style="font-size:11.5px;color:#6b7d7f">'+v.fecha+'</div>'+pct+'</td>';
+      } else {
+        h+='<td style="text-align:center"><span style="color:#cdd6d7">\u00b7</span></td>';
+      }
+    });
     h+='</tr>';
   });
   h+='</tbody></table></div>';
@@ -4130,6 +4139,10 @@ function num(v){ if(v===null||v===undefined) return null; const s=String(v).trim
 function round(x,n){ const p=Math.pow(10,n); return Math.round(x*p)/p; }
 function sheetByName(wb,...frags){ return wb.SheetNames.find(s=>frags.some(f=>s.toLowerCase().includes(f))); }
 function yrkey(l){ const p=l.split(' '); return p[0].slice(0,3).toUpperCase()+p[1].slice(-2); }
+const _MESK={ENE:1,FEB:2,MAR:3,ABR:4,MAY:5,JUN:6,JUL:7,AGO:8,SEP:9,OCT:10,NOV:11,DIC:12};
+function _perKey(l){ const p=String(l||'').trim().split(/\s+/); const mes=_MESK[(p[0]||'').slice(0,3).toUpperCase()]||0; const anio=parseInt(p[1],10)||0; return anio*12+mes; }
+const _MABR=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+function _perFromISO(f){ const m=String(f||'').match(/^(\d{4})-(\d{2})/); return m? (_MABR[(+m[2])-1]+' '+m[1]) : (f||''); }
 
 function detectarFecha(wb){
   for(const sn of ['Personal','Compliance','Areas de Servicio','Departamentos']){
@@ -4267,9 +4280,16 @@ function procesarReaudit(wb, slug, old, nuevoPeriodo, fecha){
   }
   const aristas=ar_d.map((a,i)=>({nombre:dimOrder[i]||a.nombre,pct:a.pct,nota:a.nota,items_eval:a.items_eval,pct_eval:1.0,pmax:a.pmax,pobt:a.pobt}));
   const total={pct:tot_d.pct,nota:tot_d.nota,items_eval:tot_d.items_eval,pct_eval:1.0,pmax:tot_d.pmax,pobt:tot_d.pobt};
-  const periods=_per.concat([nuevoPeriodo]); const keys=periods.map(yrkey);
+  let periods=_per.concat([nuevoPeriodo]);
   const dims={}; for(const dm of dimOrder){ const jul=aristas.find(a=>a.nombre===dm); dims[dm]=_dims[dm].concat([jul?round(jul.pct,4):null]); }
-  const totalSeries=_oldTotArr.concat([round(tot_d.pct,4)]);
+  let totalSeries=_oldTotArr.concat([round(tot_d.pct,4)]);
+  // de-dup del mismo período (conservar el recién subido, que está al final)
+  for(let _i=periods.length-2;_i>=0;_i--){ if(periods[_i]===nuevoPeriodo){ periods.splice(_i,1); for(const dm of dimOrder) dims[dm].splice(_i,1); totalSeries.splice(_i,1); } }
+  // ordenar cronológicamente por fecha (no por orden de subida)
+  { const _idx=periods.map((p,_j)=>_j).sort((a,b)=>_perKey(periods[a])-_perKey(periods[b]));
+    periods=_idx.map(i=>periods[i]); totalSeries=_idx.map(i=>totalSeries[i]);
+    for(const dm of dimOrder) dims[dm]=_idx.map(i=>dims[dm][i]); }
+  const keys=periods.map(yrkey);
   aristas.forEach(a=>{ a.historico={}; keys.forEach((k,i)=>a.historico[k]=dims[a.nombre][i]); });
   total.historico={}; keys.forEach((k,i)=>total.historico[k]=totalSeries[i]);
   const historico={periods,dims,dim_order:dimOrder,total:totalSeries};
@@ -4298,19 +4318,32 @@ function procesarNuevo(wb, slug, edificio, periodo, fecha){
 }
 
 function armarJson(datos, slug, old){
-  const det=datos.detalle; const d = old ? Object.assign({},old) : {};
-  d.resumen={fecha:datos.fecha,auditor:'Emilio Merino S.',edificio: old ? old.resumen.edificio : datos.edificio,aristas:datos.aristas,total:datos.total};
-  d.departamentos=det.departamentos; d.pasillos=det.pasillos; d.areas_comunes=det.areas_comunes; d.areas_servicio=det.areas_servicio; d.personal=det.personal; d.compliance=det.compliance;
-  d.areas_comunes_resumen=resumen(det.areas_comunes,'score'); d.areas_servicio_resumen=resumen(det.areas_servicio,'score');
-  d.personal_resumen=resumen(det.personal,'score'); d.compliance_resumen=resumen(det.compliance,'score');
-  d.pasillos_resumen=resumen(det.pasillos,'avg'); d.departamentos_resumen=resumen(det.departamentos.items,'avg');
-  if(det.eco){ d.pasillos_eco=det.eco; d.pasillos_eco_resumen=resumen(det.eco,'avg'); }
-  d.historico=datos.historico; d.plan_accion=planAccion(det);
-  d.reincidencias = (datos.reincidencias && datos.reincidencias.length) ? datos.reincidencias : ((old&&old.reincidencias)||[]);
-  d.muestreo = datos.muestreo || [];
+  const det=datos.detalle;
+  const oldFecha = old && old.resumen && old.resumen.fecha;
+  const esMasAntigua = !!(old && oldFecha && datos.fecha && (datos.fecha < oldFecha));
+  const d = old ? Object.assign({},old) : {};
+  if(!esMasAntigua){
+    // La auditoría subida es la más reciente -> pasa a ser la "actual"
+    d.resumen={fecha:datos.fecha,auditor:'Emilio Merino S.',edificio: old ? old.resumen.edificio : datos.edificio,aristas:datos.aristas,total:datos.total};
+    d.departamentos=det.departamentos; d.pasillos=det.pasillos; d.areas_comunes=det.areas_comunes; d.areas_servicio=det.areas_servicio; d.personal=det.personal; d.compliance=det.compliance;
+    d.areas_comunes_resumen=resumen(det.areas_comunes,'score'); d.areas_servicio_resumen=resumen(det.areas_servicio,'score');
+    d.personal_resumen=resumen(det.personal,'score'); d.compliance_resumen=resumen(det.compliance,'score');
+    d.pasillos_resumen=resumen(det.pasillos,'avg'); d.departamentos_resumen=resumen(det.departamentos.items,'avg');
+    if(det.eco){ d.pasillos_eco=det.eco; d.pasillos_eco_resumen=resumen(det.eco,'avg'); }
+    d.plan_accion=planAccion(det);
+    d.reincidencias = (datos.reincidencias && datos.reincidencias.length) ? datos.reincidencias : ((old&&old.reincidencias)||[]);
+    d.muestreo = datos.muestreo || [];
+  }
+  // El histórico SIEMPRE se actualiza (ya viene ordenado cronológicamente desde procesarReaudit)
+  d.historico=datos.historico;
+  // muestreo_hist: acumula la muestra de esta auditoría (por fecha) y queda ordenado por fecha
   { const prevH=(old&&old.muestreo_hist)?old.muestreo_hist:[];
-    if(d.muestreo.length){ const per=(datos.historico&&datos.historico.periods&&datos.historico.periods.length)?datos.historico.periods[datos.historico.periods.length-1]:(datos.fecha||''); const filt=prevH.filter(h=>h.periodo!==per); d.muestreo_hist=filt.concat([{periodo:per,fecha:datos.fecha,deptos:d.muestreo}]); }
-    else { d.muestreo_hist=prevH; } }
+    const ms = datos.muestreo || [];
+    let hist = prevH.filter(h=>h.fecha!==datos.fecha);
+    if(ms.length) hist = hist.concat([{periodo:_perFromISO(datos.fecha),fecha:datos.fecha,deptos:ms}]);
+    hist.sort((a,b)=>String(a.fecha||'').localeCompare(String(b.fecha||'')));
+    d.muestreo_hist = hist;
+  }
   d.pulso = old ? old.pulso : {entries:[],questions:[],global_avg:null,n_audits:0};
   d.logo = old ? old.logo : null;
   return d;
