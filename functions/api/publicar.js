@@ -43,6 +43,10 @@ export async function onRequestPost({ request, env }) {
   }
   if (!prev && idx >= 0) return json({ ok:false, error:`${manifest.buildings[idx].name} figura en el manifest pero no encontré su data actual; no publico para no perder el respaldo.` }, 409);
   await KV.put(pref + `${slug}.bak.json`, JSON.stringify(prev || { __nuevo__: true }));
+  // PDF de respaldo (opcional)
+  if (body.pdf && body.pdf.b64) {
+    try { await KV.put(pref + `pdf/${slug}.json`, JSON.stringify({ name: body.pdf.name || `informe_${slug}.pdf`, b64: body.pdf.b64, fecha: (data.resumen && data.resumen.fecha) || null })); data.tienePdf = true; } catch (e) {}
+  }
   await KV.put(fileKey, JSON.stringify(data));
 
   // 2) actualizar el manifest de ese portafolio. Si el edificio ya existe se
