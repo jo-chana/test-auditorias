@@ -2042,14 +2042,14 @@ body.single-building .view-tab[data-view="portafolio"]{display:none !important;}
       <div class="section-header">
         <span class="section-num">RESUMEN</span>
         <h2 class="section-title">Comparativo de <em>portafolio</em></h2>
-        <span class="section-aside">4 edificios · Abril–Mayo 2026</span>
+        <span class="section-aside">Portafolio</span>
       </div>
       <hr class="section-rule">
 
       <!-- Promedio del portafolio actual vs anterior -->
       <div id="ptf-summary"></div>
 
-      <div class="bloque-titulo acento" style="margin-top:32px">Resultado por edificio · Abril–Mayo 2026</div>
+      <div class="bloque-titulo acento" style="margin-top:32px">Resultado por edificio</div>
       <div class="ptf-cards" id="ptf-cards"></div>
     </section>
 
@@ -2071,7 +2071,7 @@ body.single-building .view-tab[data-view="portafolio"]{display:none !important;}
       <div class="section-header">
         <span class="section-num">DETALLE</span>
         <h2 class="section-title">Resultado por <em>dimensión</em></h2>
-        <span class="section-aside">Auditoría externa · Abril–Mayo 2026</span>
+        <span class="section-aside">Auditoría externa</span>
       </div>
       <hr class="section-rule">
       <div class="ptf-table-wrap">
@@ -3070,7 +3070,7 @@ function renderPtfSummary() {
 
   // Promedio anterior: media del valor previo de cada edificio (siempre sin Compliance)
   const prevList = BUILDING_ORDER.map(n => {
-    const { values } = totalSerieSinCompliance(ALL_BUILDINGS[n].historico);
+    const { values } = totalSerieEffective(ALL_BUILDINGS[n].historico);
     if (values.length < 2) return null;
     const prev = values.slice(0, -1).reverse().find(v => v != null);
     return prev;
@@ -3085,8 +3085,8 @@ function renderPtfSummary() {
 
   // La variación vs anterior siempre se calcula sin Compliance (única base comparable)
   let deltaHTML = '';
-  if (avgActualSinComp != null && avgPrev != null) {
-    const diff = (avgActualSinComp - avgPrev) * 100;
+  if (avgActual != null && avgPrev != null) {
+    const diff = (avgActual - avgPrev) * 100;
     const dCls = diff > 0.5 ? 'up' : diff < -0.5 ? 'down' : 'flat';
     const arrow = diff > 0.5 ? '▲' : diff < -0.5 ? '▼' : '◆';
     deltaHTML = `<div class="ptf-summary-delta-big ${dCls}">${arrow} ${diff>=0?'+':''}${diff.toFixed(1)} pts</div>`;
@@ -3099,12 +3099,12 @@ function renderPtfSummary() {
   wrap.innerHTML = `
     <div class="ptf-summary-wrap">
       <div class="ptf-summary-block">
-        <div class="ptf-summary-eyebrow">Promedio del portafolio · Abril–Mayo 2026</div>
+        <div class="ptf-summary-eyebrow">Promedio del portafolio</div>
         <div class="ptf-summary-row">
           <div class="ptf-summary-big ${clsActual}">${avgActual != null ? (avgActual*100).toFixed(1) : '—'}<span class="pct">%</span></div>
           ${avgActual != null ? `<span class="cat-label ${clsActual}">${catActual}</span>` : ''}
         </div>
-        <div class="ptf-summary-sub">Media simple de ${nActual} edificio${nActual!==1?'s':''} · ${modoLabel} (responde al selector de arriba)</div>
+        <div class="ptf-summary-sub">Media simple de ${nActual} edificio${nActual!==1?'s':''} · con Compliance</div>
       </div>
       <div class="ptf-summary-block">
         <div class="ptf-summary-eyebrow">Auditoría anterior</div>
@@ -3114,7 +3114,7 @@ function renderPtfSummary() {
       <div class="ptf-summary-block">
         <div class="ptf-summary-eyebrow">Variación vs anterior</div>
         ${deltaHTML}
-        <div class="ptf-summary-sub">Calculada siempre sin Compliance ${INCLUDE_COMPLIANCE ? '(actual '+(avgActualSinComp*100).toFixed(1)+'% sin Compliance vs '+(avgPrev*100).toFixed(1)+'% anterior) ' : ''}porque es una dimensión nueva sin histórico comparable</div>
+        <div class="ptf-summary-sub">Variación del promedio del portafolio respecto de la auditoría anterior de cada edificio</div>
       </div>
     </div>
   `;
@@ -3918,13 +3918,13 @@ async function bootstrap() {
     CURRENT_BUILDING = BUILDING_ORDER[0];
     DATA = ALL_BUILDINGS[CURRENT_BUILDING];
     if (BUILDING_ORDER.length === 1) document.body.classList.add('single-building');
-    renderAll();
     if (d.greystar && d.greystar.enabled) {
       GREYSTAR = d.greystar;
       window.GREYSTAR = d.greystar;
       const gt = document.getElementById('tab-greystar');
       if (gt) gt.style.display = 'none';
     }
+    renderAll();
     window.ALL_BUILDINGS = ALL_BUILDINGS;
     window.SCOPE = d.scope; window.APROBADOR = !!d.aprobador; window.PENDIENTES = d.pendientes || [];
     try { renderBandeja(); } catch(e){}
